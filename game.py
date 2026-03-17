@@ -21,21 +21,10 @@ def tela_jogo(screen,dificuldade,assets):
     particulas = pygame.sprite.Group()
     explosoes = pygame.sprite.Group()
 
-    #carrega as imagens das frutas e dos fundos de acordo com a dificuldade
-    if dificuldade == EASY:
-        imagem_fruta = assets['melancia']
-        imagem_fundo = assets['facil']
-        fundo_extremo = assets['facil_extremo']
-    elif dificuldade == MEDIUM:
-        imagem_fruta = assets['pessego']
-        imagem_fundo = assets['medio']
-        fundo_extremo = assets['medio_extremo']
-    elif dificuldade == HARD:
-        imagem_fruta = assets['mirtilo']
-        imagem_fundo = assets['dificil']
-        fundo_extremo = assets['dificil_extremo']
+    
 
     #carrega a imagem de fundo
+    imagem_fruta, imagem_fundo, fundo_extremo = definir_dificuldade(dificuldade, assets)
     fundo_atual = imagem_fundo
 
     #pontos e estado do jogo inicial
@@ -85,30 +74,15 @@ def tela_jogo(screen,dificuldade,assets):
                 return pontos
                 
         
+        tempo_ultima_fruta = criar_fruta(
+            frutas, assets, pontos, imagem_fruta, velocidade_padrao,
+            direcoes, tempo_atual, tempo_ultima_fruta, intervalo_fruta
+        )
 
-        #frutas com intervalo de tempo
-        if tempo_atual - tempo_ultima_fruta > intervalo_fruta:
-            r = random.randint(1, 135)  #gera um número aleatório entre 1 e 135
-            #cria a fruta de acordo o número aleatório
-            if pontos >= 80:  #frutas especiais aparecem depois de 80 pontos
-                if r <= 20:  # 20% de chance de ser uma fruta dourada
-                    frutas.add(Fruta(assets['dourada'], tipo='dourada', velocidade=velocidade_padrao, direcao=random.choice(direcoes),))
-                elif r <= 50:  # 30% de chance de ser uma fruta congelada
-                    frutas.add(Fruta(assets['gelo'], tipo='congelada', velocidade=velocidade_padrao, direcao=random.choice(direcoes)))
-                else:  # 50% de chance de ser uma fruta normal
-                    frutas.add(Fruta(imagem_fruta, tipo='normal', velocidade=velocidade_padrao, direcao=random.choice(direcoes)))
-
-            else:  #antes de 80 pontos só caem frutas normais
-                frutas.add(Fruta(imagem_fruta, tipo='normal', velocidade=velocidade_padrao, direcao=random.choice(direcoes)))
-            tempo_ultima_fruta = tempo_atual
-
-
-
-        #bombas - só depois de 15s
-        if tempo_passado > 15 and tempo_atual - tempo_ultima_bomba > intervalo_bomba:  #verifica se já passou 15 segundos do inicio do jogo e se o intervalo de bomba foi atingido
-            if random.randint(1, 100) <= 10:  # 10% de chance de cair uma bomba
-                bombas.add(Bomba(assets, velocidade=velocidade_padrao, direcao=random.choice(direcoes)))
-                tempo_ultima_bomba = tempo_atual
+        tempo_ultima_bomba = criar_bomba(
+            bombas, assets, tempo_passado, tempo_atual,
+            tempo_ultima_bomba, intervalo_bomba, velocidade_padrao, direcoes
+        )
 
         # Atualiza os grupos de sprites
         frutas.update()
@@ -116,25 +90,18 @@ def tela_jogo(screen,dificuldade,assets):
         particulas.update()
         explosoes.update()
 
-        #vidas (ajuda do Copilot)
-        #verifica frutas que passaram da tela sem serem cortadas
-        for fruta in frutas.copy():  #usa copy() para evitar problemas de modificação do conjunto durante a iteração
-            if not fruta.cortada and fruta.tipo == 'normal' and (fruta.rect.top > HEIGHT or fruta.rect.right < 0 or fruta.rect.left > WIDTH):  #verifica se a fruta não foi cortada e se saiu dos limites da tela
-                frutas.remove(fruta)  #remove a fruta do grupo
-                fruta.kill()  #remove a fruta da tela
-                vidas -= 1  #diminui a quantidade de vidas
-                if vidas >= 0:  #verifica se ainda há vidas restantes
-                    vida_estado[vidas] = False  #atualiza o estado da vida
-                    animacao_coracao(screen, assets, vidas)  #animação do coração
-                if vidas <= 0:  #verifica se não há mais vidas - game over
-                    pygame.mixer.music.stop()  #para a música de fundo
-                    fade_out(screen)  #efeito de fade out na tela
-                    return pontos  #retorna a pontuação final
-                
 
+        vidas, acabou = processar_frutas_perdidas(
+            frutas, vidas, vida_estado, screen, assets
+        )
+        if acabou:
+            return pontos
+
+   
+                
+        mouse_pos = pygame.mouse.get_pos()  #pega a posição do mouse
         #colisões -  mouse (faca) com a fruta
         if pygame.mouse.get_pressed()[0]:  #detecta movimento mouse
-            mouse_pos = pygame.mouse.get_pos()  #pega a posição do mouse
             for fruta in frutas:  #verifica cada fruta no grupo de frutas
                 if fruta.rect.collidepoint(mouse_pos):  #verifica se a fruta foi cortada (colisão com o mouse/faca)
                     #aplica efeitos como se fosse a faca
@@ -210,28 +177,100 @@ def tela_jogo(screen,dificuldade,assets):
         screen.blit(assets['faca'], (mouse[0] - FACA_WIDTH // 2, mouse[1] - FACA_HEIGHT // 2))
 
 
-        #coloca os pontos na tela
-        texto_str = f"Pontos: {pontos}"  #pontos na tela
-        cor_texto = YELLOW if modo_bonus else WHITE   #defina a cor do texto principal (amarelo se estiver no modo bônus, branco se estiver normal)
-        texto_base, bordas = render_text_com_borda(fonte, texto_str, cor_texto)  #renderiza texto com borda
-
-        #desenha as bordas primeiro
-        for dx, dy, borda_img in bordas:
-            screen.blit(borda_img, (10 + dx, 10 + dy))
-        #desenha o texto principal por cima
-        screen.blit(texto_base, (10, 10))
+        desenhar_pontuacao(screen, fonte, pontos, modo_bonus)
+        desenhar_vidas(screen, vida_estado, assets)
 
 
-        #desenha as vidas na tela - corações
-        for i in range(3):
-            x = 10 + i * 35  #posição x dos corações
-            y = 50  #posição y dos corações
-            if vida_estado[i]:  #verifica se a vida está cheia
-                screen.blit(assets['vida cheia'], (x, y))  #desenha coração cheio
-            else:  
-                screen.blit(assets['vida vazia'], (x, y))  #desenha coração vazio
         
         pygame.display.flip()  #atualiza a tela
+
+def definir_dificuldade(dificuldade, assets):
+    if dificuldade == EASY:
+        imagem_fruta = assets['melancia']
+        imagem_fundo = assets['facil']
+        fundo_extremo = assets['facil_extremo']
+    elif dificuldade == MEDIUM:
+        imagem_fruta = assets['pessego']
+        imagem_fundo = assets['medio']
+        fundo_extremo = assets['medio_extremo']
+    elif dificuldade == HARD:
+        imagem_fruta = assets['mirtilo']
+        imagem_fundo = assets['dificil']
+        fundo_extremo = assets['dificil_extremo']
+
+    return imagem_fruta, imagem_fundo, fundo_extremo
+
+
+def criar_fruta(frutas, assets, pontos, imagem_fruta, velocidade_padrao, direcoes,
+                tempo_atual, tempo_ultima_fruta, intervalo_fruta):
+    if tempo_atual - tempo_ultima_fruta > intervalo_fruta:
+        r = random.randint(1, 135)
+
+        if pontos >= 80:
+            if r <= 20:
+                frutas.add(Fruta(assets['dourada'], tipo='dourada', velocidade=velocidade_padrao, direcao=random.choice(direcoes)))
+            elif r <= 50:
+                frutas.add(Fruta(assets['gelo'], tipo='congelada', velocidade=velocidade_padrao, direcao=random.choice(direcoes)))
+            else:
+                frutas.add(Fruta(imagem_fruta, tipo='normal', velocidade=velocidade_padrao, direcao=random.choice(direcoes)))
+        else:
+            frutas.add(Fruta(imagem_fruta, tipo='normal', velocidade=velocidade_padrao, direcao=random.choice(direcoes)))
+
+        return tempo_atual
+
+    return tempo_ultima_fruta
+
+
+def criar_bomba(bombas, assets, tempo_passado, tempo_atual, tempo_ultima_bomba,
+                intervalo_bomba, velocidade_padrao, direcoes):
+    if tempo_passado > 15 and tempo_atual - tempo_ultima_bomba > intervalo_bomba:
+        if random.randint(1, 100) <= 10:
+            bombas.add(Bomba(assets, velocidade=velocidade_padrao, direcao=random.choice(direcoes)))
+            return tempo_atual
+
+    return tempo_ultima_bomba
+
+
+def processar_frutas_perdidas(frutas, vidas, vida_estado, screen, assets):
+    for fruta in frutas.copy():
+        if not fruta.cortada and fruta.tipo == 'normal' and (
+            fruta.rect.top > HEIGHT or fruta.rect.right < 0 or fruta.rect.left > WIDTH
+        ):
+            frutas.remove(fruta)
+            fruta.kill()
+            vidas -= 1
+
+            if vidas >= 0:
+                vida_estado[vidas] = False
+                animacao_coracao(screen, assets, vidas)
+
+            if vidas <= 0:
+                pygame.mixer.music.stop()
+                fade_out(screen)
+                return vidas, True
+
+    return vidas, False
+
+
+def desenhar_pontuacao(screen, fonte, pontos, modo_bonus):
+    texto_str = f"Pontos: {pontos}"
+    cor_texto = YELLOW if modo_bonus else WHITE
+    texto_base, bordas = render_text_com_borda(fonte, texto_str, cor_texto)
+
+    for dx, dy, borda_img in bordas:
+        screen.blit(borda_img, (10 + dx, 10 + dy))
+    screen.blit(texto_base, (10, 10))
+
+
+def desenhar_vidas(screen, vida_estado, assets):
+    for i in range(3):
+        x = 10 + i * 35
+        y = 50
+        if vida_estado[i]:
+            screen.blit(assets['vida cheia'], (x, y))
+        else:
+            screen.blit(assets['vida vazia'], (x, y))
+
         
 
 #fade out efeito
