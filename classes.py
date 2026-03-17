@@ -5,23 +5,25 @@ from config import *
 
 # Definindo Faca, Frutas e Bomba 
 
-class Fruta(pygame.sprite.Sprite):
-    def __init__(self, imagem_fruta, tipo='normal', velocidade=3, direcao='baixo'):
-        pygame.sprite.Sprite.__init__(self)
-        self.image = imagem_fruta  #imagem varia de acordo com a dificuldade selecionada
-        self.tipo = tipo  #'normal', 'dourada', 'congelada'
-        self.speed = velocidade  #velocidade que a fruta cai
-        self.direction = direcao  #direção que a fruta cai
+class Sprite(pygame.sprite.Sprite):
+    def __init__(self, imagem, velocidade=3, direcao='baixo'):
+        super().__init__()
+        self.image = imagem 
+        self.speed = velocidade  #velocidade que cai
+        self.direction = direcao  #direção que cai
         self.rect = self.image.get_rect()
-        self.cortada = False  #verifica se a fruta foi cortada ou não
+        self._posicao_inicial()
 
-        #inicializando a posição da fruta de acordo com a direção
-        if direcao == 'baixo':
+
+        #inicializando a posição de acordo com a direção
+    def _posicao_inicial(self):
+        if self.direction == 'baixo':
             self.rect.midtop = (random.randint(30, WIDTH - 30), -50)
-        elif direcao == 'esquerda':
+        elif self.direction == 'esquerda':
             self.rect.midleft = (-50, random.randint(50, HEIGHT - 50))
-        elif direcao == 'direita':
+        elif self.direction == 'direita':
             self.rect.midright = (WIDTH + 50, random.randint(50, HEIGHT - 50))  
+
             
     def update(self):
         #velocidades em cada direção
@@ -33,30 +35,16 @@ class Fruta(pygame.sprite.Sprite):
             self.rect.x -= self.speed
 
 
-class Bomba(pygame.sprite.Sprite):
+class Fruta(Sprite):
+    def __init__(self, imagem_fruta, tipo='normal', velocidade=3, direcao='baixo'):
+        super().__init__(imagem_fruta, velocidade, direcao)
+        self.tipo = tipo
+        self.cortada = False  #verifica se foi cortada ou não
+
+class Bomba(Sprite):
     def __init__(self, assets, velocidade=3, direcao='baixo'):
-        pygame.sprite.Sprite.__init__(self)
-        self.image = assets['bomba']  #imagem da bomba
-        self.speed = velocidade  #velocidade que a bomba cai
-        self.direction = direcao  #direção que a bomba cai
-        self.rect = self.image.get_rect()
-
-        #inicializando a posição da bomba de acordo com a direção
-        if direcao == 'baixo':
-            self.rect.midtop = (random.randint(30, WIDTH - 30), -50)
-        elif direcao == 'esquerda':
-            self.rect.midleft = (-50, random.randint(50, HEIGHT - 50))
-        elif direcao == 'direita':
-            self.rect.midright = (-50, random.randint(50, HEIGHT - 50))  
-
-    def update(self):
-        #velocidades em cada direção
-        if self.direction == 'baixo':
-            self.rect.y += self.speed
-        elif self.direction == 'esquerda':
-            self.rect.x += self.speed
-        elif self.direction == 'direita':
-            self.rect.x -= self.speed
+        super().__init__(assets["bomba"], velocidade, direcao)
+    
 
 
 class Particula(pygame.sprite.Sprite):
